@@ -64,6 +64,13 @@ public actor Poller {
     private var lastVoltageRead = -Double.infinity
     /// Seconds between adapter supply-voltage reads (0 = never).
     public var voltageInterval: Double = 15
+    /// For a while after the engine stops the voltage is read this often instead: together with
+    /// the engine speed it tells a parked car from a stop at a light (`UnplugReminder`).
+    private static let engineStopVoltageInterval = 2.0
+    private static let engineStopWindow = 120.0
+    private var engineRan = false
+    /// When the engine was last seen to stop; nil while it runs, or if it hasn't run yet.
+    private var engineStoppedAt: Double?
 
     private let t0 = ContinuousClock.now
     private func now() -> Double { t0.duration(to: .now).seconds }
@@ -165,15 +172,16 @@ public actor Poller {
                 lastCapability = t
             }
             do {
-                if offline {
-                    try await probeVehicle()
-                    continue
-                }
-                if voltageInterval > 0 && t - lastVoltageRead >= voltageInterval {
+                // Also while the car is quiet: the adapter answers this one by itself.
+                if voltageDue(t) {
                     lastVoltageRead = t
                     if let v = try await AdapterSetup.readVoltage(session) {
                         emit([Sample(AdapterSignals.batteryVoltage, v, Date())])
                     }
+                    continue
+                }
+                if offline {
+                    try await probeVehicle()
                     continue
                 }
                 guard let req = scheduler.next(now: t, currentHeader: session.currentHeader) else {
@@ -208,6 +216,21 @@ public actor Poller {
         continuation.yield(.capability(capability))
         continuation.yield(.finished(reason: reason))
         continuation.finish()
+    }
+
+    private func voltageDue(_ t: Double) -> Bool {
+        guard voltageInterval > 0 else { return false }
+        let justStopped = engineStoppedAt.map { t - $0 < Self.engineStopWindow } ?? false
+        return t - lastVoltageRead >= (justStopped ? min(voltageInterval, Self.engineStopVoltageInterval) : voltageInterval)
+    }
+
+    private func engineSeen(running: Bool) {
+        if running {
+            engineRan = true
+            engineStoppedAt = nil
+        } else if engineRan && engineStoppedAt == nil {
+            engineStoppedAt = now()
+        }
     }
 
     private func probeVehicle() async throws {
@@ -280,6 +303,7 @@ public actor Poller {
         consecutiveCoreMisses += 1
         if consecutiveCoreMisses >= 3 && !offline {
             offline = true
+            engineSeen(running: false)
             continuation.yield(.vehicle(.offline))
         }
     }
@@ -309,6 +333,7 @@ public actor Poller {
     private func emit(_ samples: [Sample]) {
         guard !samples.isEmpty else { return }
         valueTimes.append((now(), samples.count))
+        if let rpm = samples.last(where: { $0.signal == "rpm" })?.value { engineSeen(running: rpm > 0) }
         continuation.yield(.samples(samples))
         if modeTracker.ingest(samples, now: now()) { applyModes() }
     }

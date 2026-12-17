@@ -51,6 +51,8 @@ struct SettingsData: Codable, Equatable {
     /// Off on a device that only views trips (the adapter takes one connection at a time,
     /// so a second device holding a standing connection would compete with the logger).
     var useAdapter = true
+    /// Notify when the engine stops and the adapter is still plugged in.
+    var unplugReminder = true
     var demoMode = false
 
     var overrides = PollOverrides()

@@ -79,6 +79,12 @@ targets:
               - public.comma-separated-values-text
         ITSAppUsesNonExemptEncryption: false
         UIStatusBarStyle: UIStatusBarStyleLightContent
+    entitlements:
+      path: OBDLogger/OBDLogger.entitlements
+      properties:
+        # Lets the unplug reminder through a Focus such as Driving. Without it iOS treats the
+        # reminder as an ordinary notification.
+        com.apple.developer.usernotifications.time-sensitive: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).obdlogger

@@ -7,7 +7,7 @@ Bluetooth LE adapter ──bytes──▶ ELMSession ──replies──▶ Poll
    (BLEAdapterTransport)         (one command          (Scheduler,          ├─ DerivedSignals
                                   at a time, guard)      CapabilityMap)      ├─ TripRecorder ─▶ Documents/Trips/<id>/
                                                                              ├─ LiveData ─▶ dashboard (10 Hz)
-                     iPad GPS (LocationRecorder) ──samples──────────────────▶ ├─ coolant alert, Live Activity
+                     iPad GPS (LocationRecorder) ──samples──────────────────▶ ├─ coolant alert, unplug reminder, Live Activity
        motion + barometer (MotionRecorder, MotionAverager) ──samples, bumps──▶ │
                                                                              └─ on trip end: MountCalibration, CSV export,
                                                                                 InfluxDB upload
@@ -97,6 +97,35 @@ most a few seconds; a torn last line is skipped on reading.
 
 Stored units: °C, km/h, kPa, %, V, g/s, rpm, λ. Conversion to °F/mph/AFR happens only for
 display and exports.
+
+## Unplug reminder
+
+The adapter stays in Bluetooth range well after the driver has walked away, so losing the
+connection can't be the cue. `UnplugReminder` (OBDKit) fires on *engine off while the adapter
+is still connected*:
+
+- Engine speed reads 0, or the car has stopped answering, **and** the adapter's supply voltage
+  (`ATRV`) is below 13.0 V, both for 10 s. Charging is about 13.8–14.4 V.
+- Only once the engine has run for 60 s in the trip (time without readings doesn't count), so
+  plugging in with the engine off does nothing.
+- Once per stop; armed again when engine speed goes above 0. An engine start more than 3
+  minutes after the last one needs its own 60 s.
+- Losing the adapter clears the holds and never fires.
+
+On the Outback, recorded trips show engine speed at 0 for about 6 s after the key is turned
+off, then silence, with the supply below 13 V within 2 s. The normal 15 s between voltage reads
+would miss that, so for 2 minutes after the engine stops the poller reads it every 2 s, and it
+keeps reading it while the car is quiet (the adapter answers by itself). The reminder normally
+comes 10–12 s after the engine stops, before the trip closes. Replayed over 88 recordings, with
+the quiet stretch after each one filled in: it fired at the end of every trip over a minute
+long, at five mid-trip stops where the engine really was off (32 s to 4 min), and never with
+the engine running.
+
+It is a local notification, time-sensitive so that a Driving Focus lets it through (this needs
+the Time Sensitive Notifications entitlement; without it iOS delivers it as an ordinary one),
+and is also shown when the app is in front. Each one is written to the trip's events as
+`unplug_reminder` with the voltage, the time since the engine stopped, and whether the app was
+in front or in the background. Settings › Adapter turns it off.
 
 ## Device motion and barometer
 
@@ -213,6 +242,9 @@ never paired doesn't scan until **Find adapter** is tapped.
 - Device motion and the barometer need no background mode of their own: they deliver
   updates for as long as the app runs, which GPS ensures during a trip. The barometer asks
   for Motion & Fitness permission the first time; without it, motion still records.
+- After the engine stops, the same loop keeps going on the adapter's own replies (voltage, and
+  a check every 2 s for the car coming back), which is what the unplug reminder needs. GPS
+  also runs until the trip closes 30 s later, so the app isn't suspended in between.
 - `location`: while a trip records, GPS runs with background updates allowed. This keeps
   the app running in front of Maps and adds position/speed to the trip.
 - The Live Activity can only be started while the app is in the foreground; a trip that

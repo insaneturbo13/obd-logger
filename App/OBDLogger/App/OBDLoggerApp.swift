@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let model = AppModel.shared
         let options = LaunchOptions.current
+        Notifier.activate()
         if options.demo { model.settings.update { $0.demoMode = true } }
         if let page = options.page { model.settings.update { $0.dashboardPage = page } }
         model.engine.demoStart = options.demoStart
