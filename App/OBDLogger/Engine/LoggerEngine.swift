@@ -69,6 +69,9 @@ final class LoggerEngine {
     @ObservationIgnored private var recorder: TripRecorder?
     private let slot = RecorderSlot()
     @ObservationIgnored private var derived = DerivedSignals()
+    @ObservationIgnored private var unplug = UnplugReminder()
+    /// The trip that ended last, for a reminder that comes after it closed (the Stop button).
+    @ObservationIgnored private var lastTrip: (directory: URL, ended: Date)?
     private let location = LocationRecorder()
     private let motion = MotionRecorder()
     private let activity = CoolantActivityController()
@@ -222,6 +225,7 @@ final class LoggerEngine {
             recorder?.event("car_online")
         case .vehicle(.offline):
             link = .carOff
+            unplug.carWentQuiet(at: Date())
             recorder?.event("car_offline")
             recordingPaused = false
             scheduleTripEnd(after: 30, reason: "ignition off")
@@ -237,6 +241,7 @@ final class LoggerEngine {
             lastMessage = text
             recorder?.event("note", text)
         case .finished(let reason):
+            unplug.disconnected()
             recorder?.event("disconnected", reason)
             if link == .polling || link == .carOff { link = isDemo ? .starting : .connecting }
             recordingPaused = false
@@ -254,6 +259,7 @@ final class LoggerEngine {
         recorder?.record(all)
         live.ingest(all)
         checkCoolant(samples)
+        if let fire = unplug.ingest(samples) { remindToUnplug(fire) }
         pushActivityIfDue()
     }
 
@@ -299,6 +305,20 @@ final class LoggerEngine {
             coolantAlertActive = false
             pushActivity()
         }
+    }
+
+    /// The engine has stopped and the adapter is still plugged in. Logged in the trip along with
+    /// where the app was, so a drive with the screen locked shows whether polling carried on.
+    private func remindToUnplug(_ fire: UnplugReminder.Fire) {
+        guard settings.data.unplugReminder, !isDemo else { return }
+        let place = UIApplication.shared.applicationState == .active ? "app in front" : "app in background"
+        let detail = "\(TripFiles.format(fire.volts)) V; engine off \(Int(fire.engineOffFor.rounded())) s; \(place)"
+        if let recorder {
+            recorder.event("unplug_reminder", detail, at: fire.time)
+        } else if let lastTrip, fire.time.timeIntervalSince(lastTrip.ended) < 600 {
+            try? TripFiles.appendEvent("unplug_reminder", detail, at: fire.time, to: lastTrip.directory)
+        }
+        Notifier.post(id: Notifier.unplugID, title: "", body: "Trip ended. Unplug the OBD adapter.", level: .timeSensitive)
     }
 
     // MARK: trips
@@ -388,6 +408,7 @@ final class LoggerEngine {
         let dir = rec.directory
         let snapshot = settings.data
         let demo = isDemo
+        lastTrip = demo ? nil : (dir, Date())
         Task.detached(priority: .utility) {
             guard var trip = try? TripData.load(dir) else { return }
             LoggerEngine.calibrateMount(&trip, dir: dir)
@@ -468,6 +489,9 @@ final class LoggerEngine {
     // MARK: live activity
 
     func appBecameActive() {
+        // Asked when the app is first opened, not at the first trip: a trip can start in the
+        // background, where iOS has nowhere to ask. Does nothing once it has been answered.
+        if !isDemo { Notifier.requestAuthorization() }
         if recorder != nil { startActivityIfPossible() }
     }
 

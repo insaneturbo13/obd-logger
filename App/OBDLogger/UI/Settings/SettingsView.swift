@@ -205,6 +205,9 @@ struct SettingsView: View {
         Section {
             Toggle("Use the adapter on this device", isOn: Binding(get: { settings.data.useAdapter },
                                                                     set: { engine.setUseAdapter($0) }))
+            if settings.data.useAdapter {
+                Toggle("Remind me to unplug it after a trip", isOn: settings.binding(\.unplugReminder))
+            }
             LabeledContent("Adapter", value: settings.data.adapterName ?? "none yet")
             if settings.data.useAdapter && settings.data.adapterID == nil && !settings.data.demoMode {
                 Button("Find adapter") { engine.findAdapter() }
@@ -224,7 +227,7 @@ struct SettingsView: View {
         } header: {
             Text("Adapter")
         } footer: {
-            Text("The adapter accepts one connection at a time: close other OBD apps first. With the app on two devices, turn the adapter off on the one that only views trips, or the two will compete for it at every start. Find adapter pairs with the first OBD adapter in range. Demo mode runs a pretend car so the app can be tried without one; its trips are marked as demo and never exported.")
+            Text("The adapter accepts one connection at a time: close other OBD apps first. With the app on two devices, turn the adapter off on the one that only views trips, or the two will compete for it at every start. The reminder comes about 10 seconds after the engine stops, once it has run for a minute, and needs the engine speed sensor left on. Find adapter pairs with the first OBD adapter in range. Demo mode runs a pretend car so the app can be tried without one; its trips are marked as demo and never exported.")
         }
         .confirmationDialog("Forget the adapter?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) { engine.forgetAdapter() }

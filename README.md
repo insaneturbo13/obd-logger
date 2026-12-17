@@ -26,6 +26,7 @@ ELM327-style adapter, built to be a dependable everyday logger:
   its mount (it needs a fixed mount; a little bounce is fine).
 - Dark dashboard with warm text and the Wong color-vision-safe palette; coolant Live
   Activity on the lock screen with a configurable alert point.
+- A reminder to unplug the adapter about 10 seconds after the engine stops.
 - CSV export into any Files-app folder (iCloud Drive, Google Drive, OneDrive), optional
   InfluxDB upload, trouble-code reading.
 - Import of trips recorded elsewhere: this app's CSV exports from another device (link the

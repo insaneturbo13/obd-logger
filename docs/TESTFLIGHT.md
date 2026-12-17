@@ -9,8 +9,10 @@ Choose a reverse-DNS prefix you control, e.g. `com.yourname`. The app's bundle I
 `<prefix>.obdlogger` and the Live Activity's `<prefix>.obdlogger.widget`.
 
 In the [Apple Developer portal](https://developer.apple.com/account/resources/identifiers/list)
-→ Identifiers → **+** → App IDs → App: register `<prefix>.obdlogger` (explicit). No
-capabilities need ticking. The widget ID is created automatically on the first build.
+→ Identifiers → **+** → App IDs → App: register `<prefix>.obdlogger` (explicit) and
+tick **Time Sensitive Notifications** (for the unplug reminder; nothing else is needed). An
+App ID registered earlier can be edited to add it. The widget ID is created automatically on
+the first build.
 
 ## 2. Create the app record
 

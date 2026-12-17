@@ -95,6 +95,19 @@ public enum TripFiles {
         try Data(text.utf8).write(to: dir.appendingPathComponent(vehicleMotion), options: .atomic)
     }
 
+    static func eventLine(_ kind: String, _ detail: String, at time: Date) -> String {
+        let clean = detail.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\"", with: "'")
+        return "\(Int64((time.timeIntervalSince1970 * 1000).rounded())),\(kind),\"\(clean)\"\n"
+    }
+
+    /// Adds an event to a trip that has already ended (a recording one goes through `TripRecorder.event`).
+    public static func appendEvent(_ kind: String, _ detail: String = "", at time: Date = Date(), to dir: URL) throws {
+        let h = try FileHandle(forWritingTo: dir.appendingPathComponent(events))
+        defer { try? h.close() }
+        try h.seekToEnd()
+        try h.write(contentsOf: Data(eventLine(kind, detail, at: time).utf8))
+    }
+
     /// Compact number text: integers without a decimal point, others to 7 decimals, trailing zeros trimmed.
     public static func format(_ v: Double) -> String {
         if v == v.rounded(), abs(v) < 1e15 { return String(Int64(v)) }
@@ -181,10 +194,9 @@ public final class TripRecorder: @unchecked Sendable {
     }
 
     public func event(_ kind: String, _ detail: String = "", at time: Date = Date()) {
-        let clean = detail.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\"", with: "'")
         lock.locked {
             guard !closed else { return }
-            eventBuffer += "\(Int64((time.timeIntervalSince1970 * 1000).rounded())),\(kind),\"\(clean)\"\n"
+            eventBuffer += TripFiles.eventLine(kind, detail, at: time)
         }
         flushIfDue()
     }
